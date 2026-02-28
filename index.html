@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="pt-BR" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jogo da Memória - Elementos Químicos</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&amp;family=Exo+2:wght@300;400;600&amp;display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    
+    .card-container {
+      perspective: 1000px;
+    }
+    
+    .card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+      transform-style: preserve-3d;
+    }
+    
+    .card-flipped .card-inner {
+      transform: rotateY(180deg);
+    }
+    
+    .card-front, .card-back {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      backface-visibility: hidden;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .card-front {
+      transform: rotateY(180deg);
+    }
+    
+    .card-matched {
+      animation: matchPulse 0.5s ease-out;
+    }
+    
+    @keyframes matchPulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+      100% { transform: scale(1); }
+    }
+    
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+    
+    .floating {
+      animation: float 3s ease-in-out infinite;
+    }
+    
+    @keyframes shimmer {
+      0% { background-position: -200% center; }
+      100% { background-position: 200% center; }
+    }
+    
+    .shimmer-text {
+      background: linear-gradient(90deg, currentColor 40%, #fff 50%, currentColor 60%);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      animation: shimmer 3s linear infinite;
+    }
+    
+    .glow-effect {
+      box-shadow: 0 0 20px currentColor, 0 0 40px currentColor;
+    }
+    
+    .particle {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      pointer-events: none;
+      animation: particleFade 1s ease-out forwards;
+    }
+    
+    @keyframes particleFade {
+      0% { opacity: 1; transform: scale(1); }
+      100% { opacity: 0; transform: scale(0); }
+    }
+  </style>
+  <style>body { box-sizing: border-box; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full m-0 p-0 overflow-auto" style="background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);">
+  <div id="app" class="w-full min-h-full flex flex-col items-center py-6 px-4"><!-- Header -->
+   <header class="text-center mb-6">
+    <h1 id="game-title" class="text-3xl md:text-4xl font-black mb-2 floating" style="font-family: 'Orbitron', sans-serif; color: #00f5d4; text-shadow: 0 0 30px rgba(0, 245, 212, 0.5);">⚗️ Jogo da Memória Químico</h1>
+    <p class="text-sm md:text-base" style="font-family: 'Exo 2', sans-serif; color: #9381ff;">Encontre os pares de elementos da tabela periódica!</p>
+   </header><!-- Stats Bar -->
+   <div class="flex flex-wrap justify-center gap-4 mb-6 px-4">
+    <div class="flex items-center gap-2 px-4 py-2 rounded-full" style="background: rgba(147, 129, 255, 0.2); border: 1px solid #9381ff;"><span style="color: #f8f7ff; font-family: 'Exo 2', sans-serif;">🎯 Tentativas:</span> <span id="attempts" class="font-bold" style="color: #00f5d4; font-family: 'Orbitron', sans-serif;">0</span>
+    </div>
+    <div class="flex items-center gap-2 px-4 py-2 rounded-full" style="background: rgba(147, 129, 255, 0.2); border: 1px solid #9381ff;"><span style="color: #f8f7ff; font-family: 'Exo 2', sans-serif;">✨ Pares:</span> <span id="matches" class="font-bold" style="color: #00f5d4; font-family: 'Orbitron', sans-serif;">0</span> <span style="color: #f8f7ff; font-family: 'Exo 2', sans-serif;">/ 8</span>
+    </div><button id="restart-btn" onclick="restartGame()" class="px-4 py-2 rounded-full font-semibold transition-all duration-300 hover:scale-105" style="background: linear-gradient(135deg, #9381ff 0%, #7b68ee 100%); color: #f8f7ff; font-family: 'Exo 2', sans-serif; border: none; cursor: pointer;"> 🔄 Reiniciar </button>
+   </div><!-- Game Board -->
+   <div id="game-board" class="grid grid-cols-4 gap-3 max-w-lg w-full px-2"><!-- Cards will be inserted here -->
+   </div><!-- Victory Modal -->
+   <div id="victory-modal" class="fixed inset-0 flex items-center justify-center z-50 hidden" style="background: rgba(15, 12, 41, 0.95);">
+    <div class="text-center p-8 rounded-3xl" style="background: linear-gradient(135deg, rgba(147, 129, 255, 0.3) 0%, rgba(0, 245, 212, 0.2) 100%); border: 2px solid #00f5d4; max-width: 90%;">
+     <div class="text-6xl mb-4">
+      🏆
+     </div>
+     <h2 id="win-message" class="text-3xl font-black mb-4 shimmer-text" style="font-family: 'Orbitron', sans-serif; color: #00f5d4;">Parabéns! Você venceu!</h2>
+     <p class="mb-2" style="color: #f8f7ff; font-family: 'Exo 2', sans-serif;">Você completou o jogo em</p>
+     <p class="text-2xl font-bold mb-6" style="color: #9381ff; font-family: 'Orbitron', sans-serif;"><span id="final-attempts">0</span> tentativas</p><button onclick="restartGame()" class="px-8 py-3 rounded-full font-bold text-lg transition-all duration-300 hover:scale-110" style="background: linear-gradient(135deg, #00f5d4 0%, #00d4aa 100%); color: #0f0c29; font-family: 'Orbitron', sans-serif; border: none; cursor: pointer;"> 🎮 Jogar Novamente </button>
+    </div>
+   </div>
+  </div>
+  <script>
+    // Elements data with symbols, names, and colors based on element categories
+    const elements = [
+      { symbol: 'H', name: 'Hidrogênio', number: 1, color: '#ff6b6b', category: 'não-metal' },
+      { symbol: 'He', name: 'Hélio', number: 2, color: '#ffd93d', category: 'gás nobre' },
+      { symbol: 'Li', name: 'Lítio', number: 3, color: '#6bcb77', category: 'metal alcalino' },
+      { symbol: 'C', name: 'Carbono', number: 6, color: '#4d96ff', category: 'não-metal' },
+      { symbol: 'N', name: 'Nitrogênio', number: 7, color: '#ff6b6b', category: 'não-metal' },
+      { symbol: 'O', name: 'Oxigênio', number: 8, color: '#ff6b6b', category: 'não-metal' },
+      { symbol: 'Na', name: 'Sódio', number: 11, color: '#6bcb77', category: 'metal alcalino' },
+      { symbol: 'Mg', name: 'Magnésio', number: 12, color: '#ff9f43', category: 'metal alcalinoterroso' },
+      { symbol: 'Al', name: 'Alumínio', number: 13, color: '#a8e6cf', category: 'metal' },
+      { symbol: 'Si', name: 'Silício', number: 14, color: '#dda0dd', category: 'metaloide' },
+      { symbol: 'Fe', name: 'Ferro', number: 26, color: '#a8e6cf', category: 'metal de transição' },
+      { symbol: 'Cu', name: 'Cobre', number: 29, color: '#a8e6cf', category: 'metal de transição' },
+      { symbol: 'Zn', name: 'Zinco', number: 30, color: '#a8e6cf', category: 'metal de transição' },
+      { symbol: 'Ag', name: 'Prata', number: 47, color: '#a8e6cf', category: 'metal de transição' },
+      { symbol: 'Au', name: 'Ouro', number: 79, color: '#ffd93d', category: 'metal de transição' },
+      { symbol: 'Hg', name: 'Mercúrio', number: 80, color: '#a8e6cf', category: 'metal de transição' }
+    ];
+    
+    // Game state
+    let cards = [];
+    let flippedCards = [];
+    let matchedPairs = 0;
+    let attempts = 0;
+    let isLocked = false;
+    
+    // Default configuration
+    const defaultConfig = {
+      game_title: '⚗️ Jogo da Memória Químico',
+      win_message: 'Parabéns! Você venceu!',
+      background_color: '#0f0c29',
+      primary_color: '#00f5d4',
+      secondary_color: '#9381ff',
+      text_color: '#f8f7ff',
+      accent_color: '#7b68ee',
+      font_family: 'Orbitron'
+    };
+    
+    // Shuffle array
+    function shuffle(array) {
+      const newArray = [...array];
+      for (let i = newArray.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [newArray[i], newArray[j]] = [newArray[j], newArray[i]];
+      }
+      return newArray;
+    }
+    
+    // Select random elements for the game
+    function selectGameElements() {
+      const shuffled = shuffle(elements);
+      return shuffled.slice(0, 8);
+    }
+    
+    // Create card element
+    function createCard(element, index) {
+      const card = document.createElement('div');
+      card.className = 'card-container aspect-square cursor-pointer';
+      card.dataset.index = index;
+      card.dataset.symbol = element.symbol;
+      
+      card.innerHTML = `
+        <div class="card-inner">
+          <div class="card-back flex flex-col items-center justify-center" style="background: linear-gradient(135deg, #302b63 0%, #24243e 100%); border: 2px solid #9381ff;">
+            <span class="text-3xl mb-1">⚛️</span>
+            <span class="text-xs" style="color: #9381ff; font-family: 'Exo 2', sans-serif;">?</span>
+          </div>
+          <div class="card-front flex flex-col items-center justify-center p-2" style="background: linear-gradient(135deg, ${element.color}22 0%, ${element.color}44 100%); border: 2px solid ${element.color};">
+            <span class="text-xs font-medium" style="color: ${element.color}; font-family: 'Exo 2', sans-serif;">${element.number}</span>
+            <span class="text-2xl md:text-3xl font-black" style="color: ${element.color}; font-family: 'Orbitron', sans-serif; text-shadow: 0 0 10px ${element.color};">${element.symbol}</span>
+            <span class="text-xs text-center leading-tight mt-1" style="color: #f8f7ff; font-family: 'Exo 2', sans-serif;">${element.name}</span>
+          </div>
+        </div>
+      `;
+      
+      card.addEventListener('click', () => flipCard(card));
+      return card;
+    }
+    
+    // Flip card logic
+    function flipCard(card) {
+      if (isLocked) return;
+      if (card.classList.contains('card-flipped')) return;
+      if (flippedCards.length >= 2) return;
+      
+      card.classList.add('card-flipped');
+      flippedCards.push(card);
+      
+      if (flippedCards.length === 2) {
+        attempts++;
+        document.getElementById('attempts').textContent = attempts;
+        checkMatch();
+      }
+    }
+    
+    // Check for match
+    function checkMatch() {
+      isLocked = true;
+      const [card1, card2] = flippedCards;
+      
+      if (card1.dataset.symbol === card2.dataset.symbol) {
+        // Match found!
+        matchedPairs++;
+        document.getElementById('matches').textContent = matchedPairs;
+        
+        card1.classList.add('card-matched');
+        card2.classList.add('card-matched');
+        
+        // Create particle effect
+        createParticles(card1);
+        createParticles(card2);
+        
+        flippedCards = [];
+        isLocked = false;
+        
+        // Check win condition
+        if (matchedPairs === 8) {
+          setTimeout(showVictory, 500);
+        }
+      } else {
+        // No match
+        setTimeout(() => {
+          card1.classList.remove('card-flipped');
+          card2.classList.remove('card-flipped');
+          flippedCards = [];
+          isLocked = false;
+        }, 1000);
+      }
+    }
+    
+    // Create particle effect
+    function createParticles(card) {
+      const rect = card.getBoundingClientRect();
+      const colors = ['#00f5d4', '#9381ff', '#ff6b6b', '#ffd93d'];
+      
+      for (let i = 0; i < 8; i++) {
+        const particle = document.createElement('div');
+        particle.className = 'particle';
+        particle.style.left = rect.left + rect.width / 2 + 'px';
+        particle.style.top = rect.top + rect.height / 2 + 'px';
+        particle.style.background = colors[Math.floor(Math.random() * colors.length)];
+        
+        const angle = (Math.PI * 2 * i) / 8;
+        const distance = 50 + Math.random() * 30;
+        const tx = Math.cos(angle) * distance;
+        const ty = Math.sin(angle) * distance;
+        
+        particle.style.transform = `translate(${tx}px, ${ty}px)`;
+        document.body.appendChild(particle);
+        
+        setTimeout(() => particle.remove(), 1000);
+      }
+    }
+    
+    // Show victory modal
+    function showVictory() {
+      document.getElementById('final-attempts').textContent = attempts;
+      document.getElementById('victory-modal').classList.remove('hidden');
+    }
+    
+    // Initialize game
+    function initGame() {
+      const board = document.getElementById('game-board');
+      board.innerHTML = '';
+      
+      const gameElements = selectGameElements();
+      // Create pairs
+      const cardElements = [...gameElements, ...gameElements];
+      cards = shuffle(cardElements);
+      
+      cards.forEach((element, index) => {
+        const card = createCard(element, index);
+        board.appendChild(card);
+      });
+      
+      // Reset state
+      flippedCards = [];
+      matchedPairs = 0;
+      attempts = 0;
+      isLocked = false;
+      
+      document.getElementById('attempts').textContent = '0';
+      document.getElementById('matches').textContent = '0';
+      document.getElementById('victory-modal').classList.add('hidden');
+    }
+    
+    // Restart game
+    function restartGame() {
+      initGame();
+    }
+    
+    // Config change handler
+    async function onConfigChange(config) {
+      const gameTitle = document.getElementById('game-title');
+      const winMessage = document.getElementById('win-message');
+      
+      if (gameTitle) {
+        gameTitle.textContent = config.game_title || defaultConfig.game_title;
+        gameTitle.style.color = config.primary_color || defaultConfig.primary_color;
+      }
+      
+      if (winMessage) {
+        winMessage.textContent = config.win_message || defaultConfig.win_message;
+        winMessage.style.color = config.primary_color || defaultConfig.primary_color;
+      }
+      
+      // Apply font family
+      const fontFamily = config.font_family || defaultConfig.font_family;
+      document.querySelectorAll('[style*="font-family: \'Orbitron\'"]').forEach(el => {
+        el.style.fontFamily = `${fontFamily}, Orbitron, sans-serif`;
+      });
+      
+      // Apply colors
+      document.body.style.background = `linear-gradient(135deg, ${config.background_color || defaultConfig.background_color} 0%, #302b63 50%, #24243e 100%)`;
+    }
+    
+    // Map to capabilities for SDK
+    function mapToCapabilities(config) {
+      return {
+        recolorables: [
+          {
+            get: () => config.background_color || defaultConfig.background_color,
+            set: (value) => {
+              config.background_color = value;
+              window.elementSdk.setConfig({ background_color: value });
+            }
+          },
+          {
+            get: () => config.secondary_color || defaultConfig.secondary_color,
+            set: (value) => {
+              config.secondary_color = value;
+              window.elementSdk.setConfig({ secondary_color: value });
+            }
+          },
+          {
+            get: () => config.text_color || defaultConfig.text_color,
+            set: (value) => {
+              config.text_color = value;
+              window.elementSdk.setConfig({ text_color: value });
+            }
+          },
+          {
+            get: () => config.primary_color || defaultConfig.primary_color,
+            set: (value) => {
+              config.primary_color = value;
+              window.elementSdk.setConfig({ primary_color: value });
+            }
+          },
+          {
+            get: () => config.accent_color || defaultConfig.accent_color,
+            set: (value) => {
+              config.accent_color = value;
+              window.elementSdk.setConfig({ accent_color: value });
+            }
+          }
+        ],
+        borderables: [],
+        fontEditable: {
+          get: () => config.font_family || defaultConfig.font_family,
+          set: (value) => {
+            config.font_family = value;
+            window.elementSdk.setConfig({ font_family: value });
+          }
+        },
+        fontSizeable: undefined
+      };
+    }
+    
+    // Map to edit panel values
+    function mapToEditPanelValues(config) {
+      return new Map([
+        ['game_title', config.game_title || defaultConfig.game_title],
+        ['win_message', config.win_message || defaultConfig.win_message]
+      ]);
+    }
+    
+    // Initialize SDK and game
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange,
+        mapToCapabilities,
+        mapToEditPanelValues
+      });
+    }
+    
+    // Start the game
+    initGame();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9d50549b9630eb7f',t:'MTc3MjI4NTk5Mi4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
